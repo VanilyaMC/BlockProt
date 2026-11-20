@@ -65,7 +65,7 @@ messages:
   disabled_hints: "§6İpuçları kapatıldı."
   locked: "Bu blok kilitli."
   players_only: "Bu komutu yalnız oyuncular kullanabilir."
-  look_at_block: "Kilitlenebilen bir bloğa bak: sandık, fırın, kapı gibi."
+  look_at_block: "§eÖnce kilitlemek istediğin sandığa, fırına ya da kapıya yakından bak, sonra §6/kilit§e yaz. Ya da eğilip boş elle o bloğa sağ tıkla."
   kilit_usage: "§7Kullanım: §e/kilit ekle <isim>§7 veya §e/kilit cikar <isim>"
   player_not_found: "Böyle bir oyuncu bulunamadı."
   reloaded: "Ayarlar yenilendi."
