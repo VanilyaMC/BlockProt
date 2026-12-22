@@ -19,6 +19,7 @@
 package de.sean.blockprot.bukkit.config;
 
 import de.sean.blockprot.bukkit.BlockProt;
+import de.sean.blockprot.cleanup.Lanterns;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.DoubleChest;
@@ -161,6 +162,14 @@ public final class DefaultConfig extends BlockProtConfig {
                     material -> material.toString().contains("DOOR"));
 
             lockableBlocks.addAll(lockableDoors);
+
+            // A switch of its own, so that a config.yml from before lanterns gets them too.
+            if (config.getBoolean("lockable_lanterns", true)) {
+                for (final String name : Lanterns.NAMES) {
+                    final Material material = Material.getMaterial(name);
+                    if (material != null) lockableBlocks.add(material);
+                }
+            }
         }
     }
 

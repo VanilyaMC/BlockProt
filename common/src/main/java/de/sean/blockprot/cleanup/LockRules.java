@@ -35,6 +35,24 @@ public final class LockRules {
     }
 
     /**
+     * Whether block physics of a locked block of this type is cancelled. Only falling anvils: the
+     * server runs the event on the block that just changed, and cancelling it also stops the update
+     * of its neighbours, so a locked door would open only one of its two halves. A door that loses
+     * its support is kept by the block destroy event instead.
+     */
+    public static boolean holdsPhysics(final String typeName) {
+        return typeName.endsWith("ANVIL");
+    }
+
+    /**
+     * Whether lock data found where a chunk-stored lockable block was just placed is left over from
+     * an earlier block: whatever stood there before was not lockable (air, water, a plant).
+     */
+    public static boolean leftoverOnPlace(final boolean placedKeepsLockInChunk, final boolean replacedIsLockable) {
+        return placedKeepsLockInChunk && !replacedIsLockable;
+    }
+
+    /**
      * Whether a lock whose owner left the town has run out.
      *
      * @param orphanedAt When the owner left the town (epoch millis), 0 if he did not.

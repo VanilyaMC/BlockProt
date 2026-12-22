@@ -148,6 +148,10 @@ lockable_blocks:
   - WAXED_OXIDIZED_COPPER_TRAPDOOR
   - WAXED_WEATHERED_COPPER_TRAPDOOR
 
+# Lanterns, soul lanterns and copper lanterns can be locked. They are never
+# locked automatically by "lock on place". true when missing.
+lockable_lanterns: true
+
 # Doors are two blocks and are therefore handled differently.
 lockable_doors:
   - ACACIA_DOOR

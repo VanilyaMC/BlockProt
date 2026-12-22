@@ -64,6 +64,7 @@ messages:
   hint_hover_text: "Tıklarsan bu ipuçları kapanır."
   disabled_hints: "§6İpuçları kapatıldı."
   locked: "Bu blok kilitli."
+  locked_by: "Bu blok kilitli. Sahibi: %owner%"
   players_only: "Bu komutu yalnız oyuncular kullanabilir."
   look_at_block: "§eÖnce kilitlemek istediğin sandığa, fırına ya da kapıya yakından bak, sonra §6/kilit§e yaz. Ya da eğilip boş elle o bloğa sağ tıkla."
   kilit_usage: "§7Kullanım: §e/kilit ekle <isim>§7 veya §e/kilit cikar <isim>"
@@ -78,6 +79,16 @@ dialog:
 
 # Blok adları, kilit menüsünde ve bilgi ekranında görünür.
 materials:
+  lantern: "Fener"
+  soul_lantern: "Ruh Feneri"
+  copper_lantern: "Bakır Fener"
+  exposed_copper_lantern: "Hafif Oksitlenmiş Bakır Fener"
+  weathered_copper_lantern: "Yıpranmış Bakır Fener"
+  oxidized_copper_lantern: "Oksitlenmiş Bakır Fener"
+  waxed_copper_lantern: "Mumlu Bakır Fener"
+  waxed_exposed_copper_lantern: "Mumlu Hafif Oksitlenmiş Bakır Fener"
+  waxed_weathered_copper_lantern: "Mumlu Yıpranmış Bakır Fener"
+  waxed_oxidized_copper_lantern: "Mumlu Oksitlenmiş Bakır Fener"
   acacia_door: "Akasya Kapı"
   acacia_fence_gate: "Akasya Çit Kapısı"
   acacia_trapdoor: "Akasya Tuzak Kapısı"

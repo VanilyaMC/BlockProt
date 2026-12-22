@@ -15,6 +15,9 @@ Fork of [LimeNetwork/BlockProt](https://github.com/LimeNetwork/BlockProt) (itsel
 - Towny: locks are removed on `/plot clear`, plot unclaim and owner change, town unclaim, town ruin and when
   a resident leaves or is kicked. Mayors and assistants remove locks on town-owned plots.
   The settings in `integrations/towny.yml` now mean what they say (a key that is present is no longer always true).
+- Lanterns (all kinds) can be locked (`lockable_lanterns`), but lock on place skips them.
+- Refusals on somebody else's lock name the owner.
+- A newly placed door or lantern never inherits the lock data of a block that was removed from that spot.
 - `lock_expiry_days`: locks of players who have not joined for that long stop protecting anything.
 - ChestShop: a shop can only be set up on a locked chest by its owner or a friend who may manage it.
 - Spawners follow the AtlasSpawner owner: only the owner locks and always breaks his spawner. A natural spawner

@@ -29,10 +29,14 @@ import de.sean.blockprot.bukkit.nbt.BlockNBTHandler;
 import de.sean.blockprot.bukkit.nbt.PlayerSettingsHandler;
 import de.sean.blockprot.bukkit.nbt.StatHandler;
 import de.sean.blockprot.bukkit.util.BlockUtil;
+import de.sean.blockprot.bukkit.util.Refusals;
+import de.sean.blockprot.cleanup.Lanterns;
+import de.sean.blockprot.cleanup.LockRules;
 import de.sean.blockprot.nbt.LockReturnValue;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -41,6 +45,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.*;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
 import java.util.UUID;
 
 public class BlockEventListener implements Listener {
@@ -80,7 +85,7 @@ public class BlockEventListener implements Listener {
             && !PluginIntegration.ownerRightsForAll(player, event.getBlock())) {
             // Prevent unauthorized players from breaking locked blocks.
             event.setCancelled(true);
-            Messages.actionBar(player, Translator.get(TranslationKey.MESSAGES__LOCKED));
+            Refusals.send(player, event.getBlock(), TranslationKey.MESSAGES__LOCKED);
         }
     }
 
@@ -117,6 +122,25 @@ public class BlockEventListener implements Listener {
         }
     }
 
+    /**
+     * A new door, lantern or the like must not inherit the lock of one that stood here before. Runs
+     * first, so every later check already sees a clean block. Double doors arrive as one multi place
+     * event with both halves.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBlockPlaceDropLeftover(BlockPlaceEvent event) {
+        if (BlockProt.getDefaultConfig().isWorldExcluded(event.getBlock().getWorld())) return;
+        final List<BlockState> replacedStates = event instanceof BlockMultiPlaceEvent multi
+            ? multi.getReplacedBlockStates() : List.of(event.getBlockReplacedState());
+        for (final BlockState replaced : replacedStates) {
+            final Block at = replaced.getBlock();
+            if (LockRules.leftoverOnPlace(BlockProt.getDefaultConfig().isLockableBlock(at.getType()),
+                BlockProt.getDefaultConfig().isLockable(replaced.getType()))) {
+                BlockNBTHandler.discardStale(at);
+            }
+        }
+    }
+
     @EventHandler
     public void onBlockPlace(BlockPlaceEvent event) {
         if (BlockProt.getDefaultConfig().isWorldExcluded(event.getBlock().getWorld())) return;
@@ -130,7 +154,7 @@ public class BlockEventListener implements Listener {
         if ((block.getType() == Material.CHEST || block.getType() == Material.TRAPPED_CHEST)
             && BlockUtil.joinsLockedChest(block, event.getPlayer().getUniqueId())) {
             event.setCancelled(true);
-            Messages.actionBar(event.getPlayer(), Translator.get(TranslationKey.MESSAGES__LOCKED));
+            refuseJoiningChest(event.getPlayer(), block);
             return;
         }
         // Only players who may lock lock on place; the checks above hold for everybody.
@@ -142,7 +166,9 @@ public class BlockEventListener implements Listener {
             PlayerSettingsHandler settingsHandler = new PlayerSettingsHandler(event.getPlayer());
 
             // Lock the block instantly if the setting is enabled.
-            if (mayLock && settingsHandler.getLockOnPlace()) {
+            // Lanterns are only locked by hand: as decoration they would use up the lock limit, and
+            // at the limit lock on place refuses the placement.
+            if (mayLock && settingsHandler.getLockOnPlace() && !Lanterns.NAMES.contains(block.getType().name())) {
                 BlockLockOnPlaceEvent lockOnPlaceEvent = new BlockLockOnPlaceEvent(event.getBlock(), event.getPlayer());
 
                 Bukkit.getPluginManager().callEvent(lockOnPlaceEvent);
@@ -201,17 +227,27 @@ public class BlockEventListener implements Listener {
         }
     }
 
-    /**
-     * A locked door, trapdoor or gate must not pop off when the block it hangs on is broken or
-     * pushed away: that would break a locked block by breaking its support.
-     */
+    /** Names the owner of the chest the new one would have joined. */
+    private void refuseJoiningChest(@NotNull final Player player, @NotNull final Block placed) {
+        for (final BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
+            final Block neighbor = placed.getRelative(face);
+            if (neighbor.getType() != placed.getType()) continue;
+            final BlockNBTHandler handler = BlockNBTHandler.view(neighbor);
+            if (handler.isProtected() && !handler.isOwner(player.getUniqueId())) {
+                Refusals.send(player, neighbor, TranslationKey.MESSAGES__LOCKED);
+                return;
+            }
+        }
+        Messages.actionBar(player, Translator.get(TranslationKey.MESSAGES__LOCKED));
+    }
+
+    /** A locked anvil does not fall. Doors are kept by {@link #onBlockDestroy} instead. */
     @EventHandler(ignoreCancelled = true)
     public void onBlockPhysics(@NotNull final BlockPhysicsEvent event) {
         final Material type = event.getBlock().getType();
         // The cheap checks come first: this event fires for every block update.
         if (!BlockProt.getDefaultConfig().isLockableBlock(type)) return;
-        final String name = type.name();
-        if (!(name.contains("DOOR") || name.contains("GATE") || name.contains("ANVIL"))) return;
+        if (!LockRules.holdsPhysics(type.name())) return;
         if (BlockProt.getDefaultConfig().isWorldExcluded(event.getBlock().getWorld())) return;
         final BlockNBTHandler handler = new BlockNBTHandler(event.getBlock());
         if (handler.isProtected()) {
@@ -220,8 +256,8 @@ public class BlockEventListener implements Listener {
     }
 
     /**
-     * The server is about to destroy a block without a player: a piston pushing a door, a support
-     * that went away. A locked block stays.
+     * The server is about to destroy a block without a player: a piston pushing a door or a lantern,
+     * a support that went away. A locked block stays.
      */
     @EventHandler(ignoreCancelled = true)
     public void onBlockDestroy(@NotNull final com.destroystokyo.paper.event.block.BlockDestroyEvent event) {

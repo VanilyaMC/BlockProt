@@ -48,7 +48,9 @@ public final class LockCleaner {
         /** The lock stays, but it is marked as left behind by an owner who left the town. */
         ORPHAN,
         /** The mark is taken off again (the owner is back). */
-        UNMARK
+        UNMARK,
+        /** Only forgets locks whose block is gone. */
+        PRUNE
     }
 
     /**
@@ -80,6 +82,14 @@ public final class LockCleaner {
         return run(entries, null, Action.UNMARK);
     }
 
+    /** Land plugins remove blocks a little after their event; pruning waits this long. */
+    private static final long PRUNE_DELAY_TICKS = 200L;
+
+    /** A while from now, forgets those of the given locks whose block has been removed. */
+    public static int pruneRemoved(@NotNull final Collection<LockEntry> entries) {
+        return run(entries, null, Action.PRUNE);
+    }
+
     private static int run(final Collection<LockEntry> entries, @Nullable final Predicate<Material> typeFilter,
                            final Action action) {
         int queued = 0;
@@ -106,13 +116,19 @@ public final class LockCleaner {
                     StatHandler.removeContainer(entry.owner(), entry.world(), entry.x(), entry.y(), entry.z());
                     return;
                 }
-                Bukkit.getRegionScheduler().execute(BlockProt.getInstance(), world, chunkX, chunkZ, () -> {
+                final Runnable work = () -> {
                     try {
                         apply(world, entry, typeFilter, action);
                     } finally {
                         world.removePluginChunkTicket(chunkX, chunkZ, BlockProt.getInstance());
                     }
-                });
+                };
+                if (action == Action.PRUNE) {
+                    Bukkit.getRegionScheduler().runDelayed(BlockProt.getInstance(), world, chunkX, chunkZ,
+                        task -> work.run(), PRUNE_DELAY_TICKS);
+                } else {
+                    Bukkit.getRegionScheduler().execute(BlockProt.getInstance(), world, chunkX, chunkZ, work);
+                }
             });
             queued++;
         }
@@ -130,8 +146,10 @@ public final class LockCleaner {
             if (!BlockProt.getDefaultConfig().isLockable(block.getType())) {
                 // Whatever the block is now, the index must not keep the entry.
                 StatHandler.removeContainer(entry.owner(), entry.world(), entry.x(), entry.y(), entry.z());
+                BlockNBTHandler.discardStale(block);
                 return;
             }
+            if (action == Action.PRUNE) return;
             final BlockNBTHandler handler = new BlockNBTHandler(block);
             if (!handler.isOwner(entry.owner())) {
                 // A stale entry: somebody else's lock (or none) stands here now. Only the index is fixed.

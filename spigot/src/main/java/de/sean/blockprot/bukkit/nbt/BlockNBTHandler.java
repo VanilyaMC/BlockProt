@@ -109,6 +109,28 @@ public final class BlockNBTHandler extends FriendSupportingHandler<NBTCompound> 
     }
 
     /**
+     * Drops lock data that doors, lanterns and the like (kept in the chunk, by position) left behind
+     * when their block was removed without an event, for example by a Towny plot clear. Call only
+     * when the block that owned the data is gone, on the region thread of the position.
+     */
+    public static void discardStale(@NotNull final Block block) {
+        final NBTCompound data = new NBTBlock(block).getData();
+        if (!data.hasTag(OWNER_ATTRIBUTE) && !data.hasTag(LOCK_ATTRIBUTE)) return;
+        if (data.hasTag(OWNER_ATTRIBUTE)) {
+            try {
+                StatHandler.removeContainer(UUID.fromString(data.getString(OWNER_ATTRIBUTE)),
+                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+            } catch (IllegalArgumentException ignored) {
+                // Empty or not a player id: nothing is listed for it.
+            }
+        }
+        for (final String key : new String[]{OWNER_ATTRIBUTE, LOCK_ATTRIBUTE, REDSTONE_ATTRIBUTE,
+            NAME_ATTRIBUTE, ORPHANED_ATTRIBUTE}) {
+            data.removeKey(key);
+        }
+    }
+
+    /**
      * Reads the current owner from the NBT container.
      *
      * @return The owner as a UUID-String read from the container, or an empty String.

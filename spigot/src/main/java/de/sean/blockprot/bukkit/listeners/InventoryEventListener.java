@@ -29,6 +29,7 @@ import de.sean.blockprot.bukkit.inventories.InventoryState;
 import de.sean.blockprot.bukkit.nbt.BlockNBTHandler;
 import de.sean.blockprot.bukkit.nbt.FriendHandler;
 import de.sean.blockprot.bukkit.util.BlockUtil;
+import de.sean.blockprot.bukkit.util.Refusals;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
@@ -187,14 +188,14 @@ public class InventoryEventListener implements Listener {
                 Bukkit.getPluginManager().callEvent(accessEvent);
                 if (accessEvent.isCancelled()) {
                     event.setCancelled(true);
-                    sendMessage(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+                    Refusals.send(player, block, TranslationKey.MESSAGES__NO_PERMISSION);
                     return;
                 }
                 BlockNBTHandler handler = BlockNBTHandler.view(block);
                 if (!accessEvent.shouldBypassProtections()
                     && !(handler.canAccess(player.getUniqueId().toString()) || player.hasPermission(Permissions.BYPASS.key()))) {
                     event.setCancelled(true);
-                    sendMessage(player, Translator.get(TranslationKey.MESSAGES__LOCKED));
+                    Refusals.send(player, block, TranslationKey.MESSAGES__LOCKED);
                     return;
                 }
             }

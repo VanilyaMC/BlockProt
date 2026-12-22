@@ -206,6 +206,13 @@ public final class BlockProt extends JavaPlugin {
             ? defaultLanguageFile
             : defaultConfig.getLanguageFile();
         YamlConfiguration wantedConfig = saveAndLoadConfigFile(langFolder, fileName, BlockProt.defaultConfig.shouldReplaceTranslations());
+        // A language file saved by an older version lacks newer texts: those come from the same
+        // language inside the JAR, not from English.
+        final InputStream bundled = this.getResource(langFolder + fileName);
+        if (bundled != null) {
+            wantedConfig.setDefaults(YamlConfiguration.loadConfiguration(
+                new BufferedReader(new InputStreamReader(bundled, StandardCharsets.UTF_8))));
+        }
         Translator.loadFromConfigs(defaultLanguageConfig, wantedConfig);
 
         for (PluginIntegration integration : integrations) {

@@ -31,6 +31,7 @@ import de.sean.blockprot.bukkit.inventories.UserSettingsInventory;
 import de.sean.blockprot.bukkit.nbt.BlockNBTHandler;
 import de.sean.blockprot.bukkit.nbt.PlayerSettingsHandler;
 import de.sean.blockprot.bukkit.util.PlayerNames;
+import de.sean.blockprot.bukkit.util.Refusals;
 import de.sean.blockprot.nbt.FriendModifyAction;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
@@ -114,7 +115,7 @@ public final class KilitCommand implements TabExecutor {
         if (block == null) return;
         final Inventory inv = BlockProtAPI.getInstance().getLockInventoryForBlock(block, player);
         if (inv == null) {
-            Messages.chat(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+            Refusals.send(player, block, TranslationKey.MESSAGES__NO_PERMISSION, Messages::chat);
             return;
         }
         new PlayerSettingsHandler(player).setHasPlayerInteractedWithMenu(true);
@@ -137,7 +138,7 @@ public final class KilitCommand implements TabExecutor {
 
         final BlockNBTHandler handler = new BlockNBTHandler(block);
         if (!handler.isOwner(player.getUniqueId())) {
-            Messages.chat(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+            Refusals.send(player, block, TranslationKey.MESSAGES__NO_PERMISSION, Messages::chat);
             return;
         }
         final var result = handler.modifyFriends(player.getUniqueId().toString(), found.toString(),

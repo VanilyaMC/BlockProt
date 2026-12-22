@@ -22,6 +22,7 @@ import de.sean.blockprot.bukkit.*;
 import de.sean.blockprot.bukkit.events.BlockAccessEvent;
 import de.sean.blockprot.bukkit.nbt.BlockNBTHandler;
 import de.sean.blockprot.bukkit.nbt.PlayerSettingsHandler;
+import de.sean.blockprot.bukkit.util.Refusals;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.data.type.Lectern;
@@ -74,14 +75,14 @@ public class InteractEventListener implements Listener {
             Bukkit.getPluginManager().callEvent(accessEvent);
             if (accessEvent.isCancelled()) {
                 event.setCancelled(true);
-                sendMessage(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+                refuse(player, event);
             } else {
                 BlockNBTHandler handler = BlockNBTHandler.view(event.getClickedBlock());
                 if (!(accessEvent.shouldBypassProtections()
                     || handler.canAccess(player.getUniqueId().toString())
                     || player.hasPermission(Permissions.BYPASS.key()))) {
                     event.setCancelled(true);
-                    sendMessage(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+                    refuse(player, event);
                 } else if (event.getClickedBlock().getType() == Material.LECTERN && !handler.isOwner(player.getUniqueId())
                     && !accessEvent.shouldBypassProtections()) {
                     // With Lecterns you place the books by interacting with the block. canAccess will return true because the
@@ -121,7 +122,7 @@ public class InteractEventListener implements Listener {
 
             Inventory inv = BlockProtAPI.getInstance().getLockInventoryForBlock(event.getClickedBlock(), player);
             if (inv == null) {
-                sendMessage(player, Translator.get(TranslationKey.MESSAGES__NO_PERMISSION));
+                refuse(player, event);
             } else {
                 new PlayerSettingsHandler(player).setHasPlayerInteractedWithMenu(true);
                 player.openInventory(inv);
@@ -132,6 +133,10 @@ public class InteractEventListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         LockHintMessageCooldown.remove(event.getPlayer());
+    }
+
+    private void refuse(@NotNull Player player, @NotNull PlayerInteractEvent event) {
+        Refusals.send(player, event.getClickedBlock(), TranslationKey.MESSAGES__NO_PERMISSION);
     }
 
     private void sendMessage(@NotNull Player player, @NotNull String message) {

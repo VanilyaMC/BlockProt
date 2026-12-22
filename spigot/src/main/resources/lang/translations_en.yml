@@ -73,6 +73,7 @@ messages:
   hint_hover_text: "Click to disable these hints."
   disabled_hints: "§6Disabled hints!"
   locked: "This block is locked."
+  locked_by: "This block is locked. Owner: %owner%"
   players_only: "Only players can use this command."
   look_at_block: "Look at a block that can be locked, like a chest, furnace or door."
   kilit_usage: "§7Usage: §e/kilit ekle <name>§7 or §e/kilit cikar <name>"

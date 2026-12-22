@@ -49,4 +49,20 @@ class LockRulesTest {
         assertFalse(LockRules.townAuthorityMayUnlock(false, true, false));
         assertFalse(LockRules.townAuthorityMayUnlock(false, false, false));
     }
+
+    @Test
+    void onlyAnvilsHoldPhysics() {
+        assertTrue(LockRules.holdsPhysics("ANVIL"));
+        assertTrue(LockRules.holdsPhysics("DAMAGED_ANVIL"));
+        for (final String type : new String[]{"OAK_DOOR", "IRON_DOOR", "COPPER_DOOR", "OAK_TRAPDOOR", "OAK_FENCE_GATE", "LANTERN"}) {
+            assertFalse(LockRules.holdsPhysics(type), type);
+        }
+    }
+
+    @Test
+    void lockDataIsLeftoverOnlyWhereNoLockableBlockStoodBefore() {
+        assertTrue(LockRules.leftoverOnPlace(true, false));
+        assertFalse(LockRules.leftoverOnPlace(true, true));
+        assertFalse(LockRules.leftoverOnPlace(false, false));
+    }
 }

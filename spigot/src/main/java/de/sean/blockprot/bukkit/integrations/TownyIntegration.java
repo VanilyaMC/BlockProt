@@ -206,6 +206,15 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         else LockCleaner.markOrphaned(locks);
     }
 
+    /**
+     * Towny takes blocks away (plot clear, unclaim) without any block event. Once it is done, the
+     * locks of the blocks that are gone are forgotten; blocks that stayed are not touched.
+     */
+    private void pruneRemovedBlocks(@NotNull final WorldCoord coord) {
+        final var plots = Set.of(new CleanupPlanner.PlotKey(coord.getWorldName(), coord.getX(), coord.getZ()));
+        LockCleaner.pruneRemoved(CleanupPlanner.inPlots(StatHandler.allLocks(), plots, TownySettings.getTownBlockSize()));
+    }
+
     @EventHandler
     public void onAccess(@NotNull final BlockAccessEvent event) {
         if (towny == null) {
@@ -369,6 +378,7 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         final TownBlock townBlock = event.getTownBlock();
         final UUID actor = takeClearActor(townBlock.getWorldCoord());
         final List<WorldCoord> here = List.of(townBlock.getWorldCoord());
+        pruneRemovedBlocks(townBlock.getWorldCoord());
         if (!townBlock.hasResident()) {
             changeLocks(here, Change.REMOVE, null, null);
             return;
@@ -411,6 +421,7 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         // The land leaves the town (the mayor unclaims it, the town is deleted, another town overclaims).
         // The owners get the grace period to fetch their things; then the locks stop protecting.
         changeLocks(List.of(event.getWorldCoord()), Change.MARK, null, null);
+        pruneRemovedBlocks(event.getWorldCoord());
     }
 
     /**

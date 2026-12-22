@@ -55,6 +55,22 @@ class TranslationFilesTest {
     }
 
     @Test
+    void everyLanternHasATurkishName() throws Exception {
+        var tr = load("translations_tr.yml");
+        for (var name : de.sean.blockprot.cleanup.Lanterns.NAMES) {
+            assertTrue(org.bukkit.Material.getMaterial(name) != null, name);
+            assertTrue(tr.isString("materials." + name.toLowerCase(java.util.Locale.ROOT)), name);
+        }
+    }
+
+    @Test
+    void theOwnerRefusalHasAPlaceForTheName() throws Exception {
+        for (var file : new String[]{"translations_tr.yml", "translations_en.yml"}) {
+            assertTrue(load(file).getString("messages.locked_by").contains("%owner%"), file);
+        }
+    }
+
+    @Test
     void shippedConfigDefaults() throws Exception {
         var config = new YamlConfiguration();
         try (var in = TranslationFilesTest.class.getResourceAsStream("/config.yml")) {
