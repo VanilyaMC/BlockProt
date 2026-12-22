@@ -37,6 +37,14 @@ class CleanupPlannerTest {
     }
 
     @Test
+    void unclaimMarksOnlyTheLocksOfTheTownsOwnPeople() {
+        var resident = lock(ALICE, "world", 1, 64, 1);
+        var stranger = lock(BOB, "world", 2, 64, 2); // locked before the town claimed the land
+        assertEquals(List.of(resident), CleanupPlanner.ownedByAny(List.of(resident, stranger), Set.of(ALICE)));
+        assertTrue(CleanupPlanner.ownedByAny(List.of(resident, stranger), Set.of()).isEmpty());
+    }
+
+    @Test
     void theNewOwnerKeepsTheirLocks() {
         var mine = lock(ALICE, "world", 1, 64, 1);
         var theirs = lock(BOB, "world", 2, 64, 2);

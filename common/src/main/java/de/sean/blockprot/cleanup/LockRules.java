@@ -23,10 +23,12 @@ package de.sean.blockprot.cleanup;
  * The decisions about who may lose a lock, kept free of any server class so they can be tested.
  *
  * <p>The rule behind all of them: a lock never opens because somebody else changed the land.
- * Claiming, buying, evicting or changing plot permissions leave locks alone. Locks only go when
- * the block itself goes (plot clear removes the block types it deletes), when the land leaves the
- * town (unclaim, delete, ruin), when the owner has been away for a long time, or, after the owner
- * left the town, when the grace period is over or the mayor removes them by hand.
+ * Claiming, buying, evicting or changing plot permissions leave locks alone. A town only has a say
+ * over the locks of its own people ({@link #townHasSay}): a lock that was on a block before the town
+ * claimed it stays, whatever the town does with the land afterwards. Locks of residents go when the
+ * town clears its own plot, or the land leaves the town (unclaim, delete, ruin), or after the owner
+ * left the town, when the grace period is over or the mayor removes them by hand. Every lock runs
+ * out when its owner has been away for a long time.
  */
 public final class LockRules {
     private static final long DAY_MILLIS = 86_400_000L;
@@ -64,17 +66,32 @@ public final class LockRules {
     }
 
     /**
-     * Whether a mayor or assistant may take this lock off. A town authority never touches the lock
-     * of a resident on that resident's own plot.
+     * Whether the town of a block has any say over a lock on it: its owner is a resident, or was one
+     * and left (the lock is marked then). Anybody else locked the block before the town claimed it;
+     * claiming, unclaiming or ruining land over somebody's base must not open his chests.
      *
-     * @param isTownAuthority The player is the mayor or has an authority rank in the town of the block.
-     * @param plotIsTownOwned The plot has no resident owner.
-     * @param lockOwnerIsResident The player who locked the block is still a resident of that town.
+     * @param ownerIsResident The player who locked the block is a resident of that town.
+     * @param orphanedAt      When the lock was marked as left behind (epoch millis), 0 if it was not.
+     */
+    public static boolean townHasSay(final boolean ownerIsResident, final long orphanedAt) {
+        return ownerIsResident || orphanedAt > 0;
+    }
+
+    /**
+     * Whether a mayor or assistant may take this lock off. A town authority never touches the lock
+     * of a resident on that resident's own plot, nor the lock of a stranger.
+     *
+     * @param isTownAuthority         The player is the mayor or has an authority rank in the town of the block.
+     * @param plotIsTownOwned         The plot has no resident owner (and the town may unlock such plots).
+     * @param ownerIsResident         The player who locked the block is a resident of that town.
+     * @param orphanedAt              When the lock was marked as left behind (epoch millis), 0 if it was not.
+     * @param mayUnlockExResidentLock The town may take off the locks of somebody who left.
      */
     public static boolean townAuthorityMayUnlock(final boolean isTownAuthority, final boolean plotIsTownOwned,
-                                                 final boolean lockOwnerIsResident) {
-        if (!isTownAuthority) return false;
+                                                 final boolean ownerIsResident, final long orphanedAt,
+                                                 final boolean mayUnlockExResidentLock) {
+        if (!isTownAuthority || !townHasSay(ownerIsResident, orphanedAt)) return false;
         // Town land: the town decides. A lock of somebody who left: nobody is there to look after it.
-        return plotIsTownOwned || !lockOwnerIsResident;
+        return plotIsTownOwned || (!ownerIsResident && mayUnlockExResidentLock);
     }
 }

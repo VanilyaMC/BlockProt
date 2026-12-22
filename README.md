@@ -13,7 +13,9 @@ Fork of [LimeNetwork/BlockProt](https://github.com/LimeNetwork/BlockProt) (itsel
   `/kilit` opens the lock menu of the block you look at, so nobody has to crouch and right-click.
 - Turkish is the default language, with Turkish block names.
 - Towny: locks are removed on `/plot clear`, plot unclaim and owner change, town unclaim, town ruin and when
-  a resident leaves or is kicked. Mayors and assistants remove locks on town-owned plots.
+  a resident leaves or is kicked. Mayors and assistants remove locks on town-owned plots. All of this reaches
+  only the locks of residents and of people who left the town: a lock that was on a block before the town
+  claimed the land stays, so claiming over somebody's base does not open his chests.
   The settings in `integrations/towny.yml` now mean what they say (a key that is present is no longer always true).
 - Lanterns (all kinds) can be locked (`lockable_lanterns`), but lock on place skips them.
 - Refusals on somebody else's lock name the owner.

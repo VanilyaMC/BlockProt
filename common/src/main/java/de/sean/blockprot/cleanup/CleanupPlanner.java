@@ -65,6 +65,11 @@ public final class CleanupPlanner {
             .toList();
     }
 
+    /** The locks whose owner is one of these players, for example the residents of a town. */
+    public static List<LockEntry> ownedByAny(final Collection<LockEntry> all, final java.util.Set<UUID> owners) {
+        return all.stream().filter(e -> owners.contains(e.owner())).toList();
+    }
+
     /**
      * The locks one player holds inside a town, for when the player leaves or is kicked.
      *

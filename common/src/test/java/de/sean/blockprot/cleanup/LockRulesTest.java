@@ -30,24 +30,40 @@ class LockRulesTest {
     }
 
     @Test
-    void aTownAuthorityUnlocksOnTownPlots() {
-        assertTrue(LockRules.townAuthorityMayUnlock(true, true, true));
+    void aTownHasNoSayOverAStrangersLock() {
+        assertFalse(LockRules.townHasSay(false, 0));
+        assertTrue(LockRules.townHasSay(true, 0));
+        assertTrue(LockRules.townHasSay(false, 10 * DAY));
+    }
+
+    @Test
+    void aTownAuthorityUnlocksAResidentsLockOnTownPlots() {
+        assertTrue(LockRules.townAuthorityMayUnlock(true, true, true, 0, true));
+    }
+
+    @Test
+    void claimingLandOverAStrangersChestDoesNotLetTheMayorUnlockIt() {
+        assertFalse(LockRules.townAuthorityMayUnlock(true, true, false, 0, true));
+        assertFalse(LockRules.townAuthorityMayUnlock(true, false, false, 0, true));
     }
 
     @Test
     void aTownAuthorityNeverUnlocksAResidentsLockOnThatResidentsPlot() {
-        assertFalse(LockRules.townAuthorityMayUnlock(true, false, true));
+        assertFalse(LockRules.townAuthorityMayUnlock(true, false, true, 0, true));
+        assertFalse(LockRules.townAuthorityMayUnlock(true, false, true, 10 * DAY, true));
     }
 
     @Test
     void aTownAuthorityUnlocksTheLockOfSomebodyWhoLeft() {
-        assertTrue(LockRules.townAuthorityMayUnlock(true, false, false));
+        assertTrue(LockRules.townAuthorityMayUnlock(true, false, false, 10 * DAY, true));
+        assertTrue(LockRules.townAuthorityMayUnlock(true, true, false, 10 * DAY, false));
+        assertFalse(LockRules.townAuthorityMayUnlock(true, false, false, 10 * DAY, false));
     }
 
     @Test
     void anOrdinaryResidentNeverUnlocksAnything() {
-        assertFalse(LockRules.townAuthorityMayUnlock(false, true, false));
-        assertFalse(LockRules.townAuthorityMayUnlock(false, false, false));
+        assertFalse(LockRules.townAuthorityMayUnlock(false, true, false, 10 * DAY, true));
+        assertFalse(LockRules.townAuthorityMayUnlock(false, false, true, 0, true));
     }
 
     @Test

@@ -59,7 +59,8 @@ import java.util.function.Predicate;
 /**
  * Towny integration. Locks follow the land: when land is cleared, handed over, unclaimed or
  * ruined, or when a resident leaves, the locks that no longer make sense are removed. Mayors and
- * their assistants can take locks off blocks on town-owned plots.
+ * their assistants can take locks off blocks on town-owned plots. All of this only reaches the locks
+ * of the town's own people: a lock that was there before the town claimed the land stays.
  */
 public final class TownyIntegration extends PluginIntegration implements Listener {
     /**
@@ -188,11 +189,25 @@ public final class TownyIntegration extends PluginIntegration implements Listene
 
     private enum Change { REMOVE, MARK }
 
+    private static @NotNull Set<UUID> residentsOf(@Nullable final Town town) {
+        final Set<UUID> out = new HashSet<>();
+        if (town != null) {
+            for (final Resident resident : new ArrayList<>(town.getResidents())) {
+                out.add(resident.getUUID());
+            }
+        }
+        return out;
+    }
+
     /**
      * Removes or marks the locks inside the plots, in one pass over the lock index.
      * Owners {@code keep} says yes to are left alone.
+     *
+     * @param townOwners Whose locks this change may reach. Removing also takes the locks already
+     *                   marked as left behind; anybody else's lock is not touched.
      */
     private void changeLocks(@NotNull final java.util.Collection<WorldCoord> coords, @NotNull final Change change,
+                             @NotNull final Set<UUID> townOwners,
                              @Nullable final Predicate<UUID> keep, @Nullable final Predicate<org.bukkit.Material> typeFilter) {
         if (coords.isEmpty()) return;
         final Set<CleanupPlanner.PlotKey> plots = new HashSet<>();
@@ -201,8 +216,9 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         }
         List<LockEntry> locks = CleanupPlanner.inPlots(StatHandler.allLocks(), plots, TownySettings.getTownBlockSize());
         if (keep != null) locks = locks.stream().filter(e -> !keep.test(e.owner())).toList();
+        if (change == Change.MARK) locks = CleanupPlanner.ownedByAny(locks, townOwners);
         if (locks.isEmpty()) return;
-        if (change == Change.REMOVE) LockCleaner.clear(locks, typeFilter);
+        if (change == Change.REMOVE) LockCleaner.clearForTown(locks, typeFilter, townOwners);
         else LockCleaner.markOrphaned(locks);
     }
 
@@ -231,7 +247,8 @@ public final class TownyIntegration extends PluginIntegration implements Listene
             return;
         }
 
-        if (town.isRuined() && options().bypassProtectionsInRuinedTowns()) {
+        if (town.isRuined() && options().bypassProtectionsInRuinedTowns()
+            && townHasSay(town, BlockNBTHandler.view(block))) {
             // Nobody is left to look after the locks of a ruined town.
             event.setBypassProtections(true);
             return;
@@ -267,8 +284,11 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         if (town.isRuined()) {
             // Nobody looks after a ruined town, anybody may clean up.
             if (options().bypassProtectionsInRuinedTowns()) {
-                event.addPermissions(BlockAccessMenuEvent.MenuPermission.LOCK,
-                    BlockAccessMenuEvent.MenuPermission.FORCE_UNLOCK);
+                // A stranger's lock stays his, also on ruined land.
+                if (townHasSay(town, new BlockNBTHandler(block))) {
+                    event.addPermissions(BlockAccessMenuEvent.MenuPermission.LOCK,
+                        BlockAccessMenuEvent.MenuPermission.FORCE_UNLOCK);
+                }
             } else {
                 event.setCancelled(true);
             }
@@ -281,12 +301,11 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         if (townBlock != null && isTownAuthority(town, event.getPlayer())) {
             final BlockNBTHandler handler = new BlockNBTHandler(block);
             final boolean plotIsTownOwned = !townBlock.hasResident();
-            // Only the lock of somebody who left the town (marked when he left) counts as left behind.
-            final boolean ownerIsResident = lockOwnerIsResident(town, handler) || handler.getOrphanedAt() == 0L;
             final boolean allowTownPlots = options().townAuthorityCanUnlockTownPlots();
             final boolean allowExResident = options().townAuthorityCanUnlockExResidentLocks();
             if (handler.isProtected()
-                && LockRules.townAuthorityMayUnlock(true, plotIsTownOwned && allowTownPlots, ownerIsResident || !allowExResident)) {
+                && LockRules.townAuthorityMayUnlock(true, plotIsTownOwned && allowTownPlots,
+                    lockOwnerIsResident(town, handler), handler.getOrphanedAt(), allowExResident)) {
                 event.addPermissions(BlockAccessMenuEvent.MenuPermission.LOCK,
                     BlockAccessMenuEvent.MenuPermission.INFO,
                     BlockAccessMenuEvent.MenuPermission.FORCE_UNLOCK);
@@ -362,11 +381,12 @@ public final class TownyIntegration extends PluginIntegration implements Listene
     /**
      * {@code /plot clear}.
      * <ul>
-     *   <li>Town-owned plot (cleared by the mayor or an assistant): every lock goes.</li>
+     *   <li>Town-owned plot (cleared by the mayor or an assistant): the locks of residents and of
+     *       people who left the town go. A stranger's lock stays.</li>
      *   <li>A resident clears their own plot: their own locks go, whatever the block type. Locks of
-     *       somebody else's chest standing in it are only marked (grace period), never opened.</li>
-     *   <li>The mayor or an assistant clears a resident's plot: nothing opens, every lock in it is
-     *       marked (grace period).</li>
+     *       another resident's chest standing in it are only marked (grace period), never opened.</li>
+     *   <li>The mayor or an assistant clears a resident's plot: nothing opens, every resident's lock
+     *       in it is marked (grace period).</li>
      * </ul>
      * Without a known actor a resident's plot is treated like the last case.
      */
@@ -379,23 +399,25 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         final UUID actor = takeClearActor(townBlock.getWorldCoord());
         final List<WorldCoord> here = List.of(townBlock.getWorldCoord());
         pruneRemovedBlocks(townBlock.getWorldCoord());
+        final Set<UUID> residents = residentsOf(townBlock.getTownOrNull());
         if (!townBlock.hasResident()) {
-            changeLocks(here, Change.REMOVE, null, null);
+            changeLocks(here, Change.REMOVE, residents, null, null);
             return;
         }
         final Resident owner = townBlock.getResidentOrNull();
         if (owner != null && owner.getUUID().equals(actor)) {
             final UUID ownerId = owner.getUUID();
-            changeLocks(here, Change.REMOVE, lockOwner -> !lockOwner.equals(ownerId), null);
-            changeLocks(here, Change.MARK, lockOwner -> lockOwner.equals(ownerId), null);
+            // His own locks, also when he owns the plot without being a resident (embassy).
+            changeLocks(here, Change.REMOVE, Set.of(ownerId), lockOwner -> !lockOwner.equals(ownerId), null);
+            changeLocks(here, Change.MARK, residents, lockOwner -> lockOwner.equals(ownerId), null);
         } else {
-            changeLocks(here, Change.MARK, null, null);
+            changeLocks(here, Change.MARK, residents, null, null);
         }
     }
 
     /**
      * The town is ruined. A ruined town is public ground (Towny opens every permission), nobody is left
-     * to look after it, so every lock inside goes.
+     * to look after it, so the locks of its people inside go. Strangers' locks stay.
      */
     @EventHandler
     public void onTownRuin(@NotNull final TownRuinedEvent event) {
@@ -406,7 +428,7 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         for (TownBlock townBlock : new ArrayList<>(event.getTown().getTownBlocks())) {
             coords.add(townBlock.getWorldCoord());
         }
-        changeLocks(coords, Change.REMOVE, null, null);
+        changeLocks(coords, Change.REMOVE, residentsOf(event.getTown()), null, null);
     }
 
     /**
@@ -419,8 +441,9 @@ public final class TownyIntegration extends PluginIntegration implements Listene
             return;
         }
         // The land leaves the town (the mayor unclaims it, the town is deleted, another town overclaims).
-        // The owners get the grace period to fetch their things; then the locks stop protecting.
-        changeLocks(List.of(event.getWorldCoord()), Change.MARK, null, null);
+        // Residents get the grace period to fetch their things; then their locks stop protecting.
+        // Somebody who locked a block before the town claimed the land keeps his lock as it was.
+        changeLocks(List.of(event.getWorldCoord()), Change.MARK, residentsOf(event.getTown()), null, null);
         pruneRemovedBlocks(event.getWorldCoord());
     }
 
@@ -439,7 +462,7 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         final Resident newOwner = event.getNewResident();
         if (oldOwner != null && (newOwner == null || !oldOwner.getUUID().equals(newOwner.getUUID()))) {
             final UUID old = oldOwner.getUUID();
-            changeLocks(List.of(coord), Change.MARK, owner -> !owner.equals(old), null);
+            changeLocks(List.of(coord), Change.MARK, Set.of(old), owner -> !owner.equals(old), null);
         }
         if (newOwner != null) {
             final UUID neu = newOwner.getUUID();
@@ -484,6 +507,10 @@ public final class TownyIntegration extends PluginIntegration implements Listene
         if (!locks.isEmpty()) {
             LockCleaner.markOrphaned(locks);
         }
+    }
+
+    private boolean townHasSay(@NotNull final Town town, @NotNull final BlockNBTHandler handler) {
+        return LockRules.townHasSay(lockOwnerIsResident(town, handler), handler.getOrphanedAt());
     }
 
     private boolean lockOwnerIsResident(@NotNull final Town town, @NotNull final BlockNBTHandler handler) {

@@ -21,6 +21,7 @@ package de.sean.blockprot.bukkit.nbt;
 
 import de.sean.blockprot.bukkit.BlockProt;
 import de.sean.blockprot.cleanup.LockEntry;
+import de.sean.blockprot.cleanup.LockRules;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -29,6 +30,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
@@ -67,19 +70,28 @@ public final class LockCleaner {
      * (a plot clear only removes the locks of the block types it removes itself).
      */
     public static int clear(@NotNull final Collection<LockEntry> entries, @Nullable final Predicate<Material> typeFilter) {
-        return run(entries, typeFilter, Action.UNLOCK);
+        return run(entries, typeFilter, Action.UNLOCK, null);
+    }
+
+    /**
+     * Removes the locks a town has a say over: those of the given owners and those marked as left
+     * behind. Anybody else's lock stays ({@link LockRules#townHasSay}).
+     */
+    public static int clearForTown(@NotNull final Collection<LockEntry> entries, @Nullable final Predicate<Material> typeFilter,
+                                   @NotNull final Set<UUID> townOwners) {
+        return run(entries, typeFilter, Action.UNLOCK, townOwners);
     }
 
     /**
      * Marks the given locks as left behind: they stay locked, and run out after the grace period.
      */
     public static int markOrphaned(@NotNull final Collection<LockEntry> entries) {
-        return run(entries, null, Action.ORPHAN);
+        return run(entries, null, Action.ORPHAN, null);
     }
 
     /** Takes the "left behind" mark off the given locks. */
     public static int unmarkOrphaned(@NotNull final Collection<LockEntry> entries) {
-        return run(entries, null, Action.UNMARK);
+        return run(entries, null, Action.UNMARK, null);
     }
 
     /** Land plugins remove blocks a little after their event; pruning waits this long. */
@@ -87,11 +99,11 @@ public final class LockCleaner {
 
     /** A while from now, forgets those of the given locks whose block has been removed. */
     public static int pruneRemoved(@NotNull final Collection<LockEntry> entries) {
-        return run(entries, null, Action.PRUNE);
+        return run(entries, null, Action.PRUNE, null);
     }
 
     private static int run(final Collection<LockEntry> entries, @Nullable final Predicate<Material> typeFilter,
-                           final Action action) {
+                           final Action action, @Nullable final Set<UUID> townOwners) {
         int queued = 0;
         for (final LockEntry entry : entries) {
             final World world = Bukkit.getWorld(entry.world());
@@ -118,7 +130,7 @@ public final class LockCleaner {
                 }
                 final Runnable work = () -> {
                     try {
-                        apply(world, entry, typeFilter, action);
+                        apply(world, entry, typeFilter, action, townOwners);
                     } finally {
                         world.removePluginChunkTicket(chunkX, chunkZ, BlockProt.getInstance());
                     }
@@ -137,7 +149,8 @@ public final class LockCleaner {
 
     /** Must run on the thread of the region that owns the block. */
     private static void apply(@NotNull final World world, @NotNull final LockEntry entry,
-                              @Nullable final Predicate<Material> typeFilter, @NotNull final Action action) {
+                              @Nullable final Predicate<Material> typeFilter, @NotNull final Action action,
+                              @Nullable final Set<UUID> townOwners) {
         try {
             final Block block = world.getBlockAt(entry.x(), entry.y(), entry.z());
             if (typeFilter != null && !typeFilter.test(block.getType())) {
@@ -157,6 +170,9 @@ public final class LockCleaner {
                 return;
             }
             if (action == Action.UNLOCK) {
+                if (townOwners != null && !LockRules.townHasSay(townOwners.contains(entry.owner()), handler.getOrphanedAt())) {
+                    return; // A stranger's lock: a town clearing its land does not open it.
+                }
                 handler.unlock();
                 StatHandler.removeContainer(entry.owner(), entry.world(), entry.x(), entry.y(), entry.z());
             } else if (action == Action.ORPHAN) {
